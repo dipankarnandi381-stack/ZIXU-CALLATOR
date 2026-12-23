@@ -1,18 +1,16 @@
 
-name: Build ZIXU CALLATOR APK and AAB
+name: ZIXU CALLATOR Android Build
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'zixu-callator.zip'
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -21,38 +19,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract Android project
-        run: |
-          mkdir -p _android_source
-          unzip -o zixu-callator.zip -d _android_source
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Find Android project
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract source
         run: |
-          GRADLEW=$(find _android_source -type f -name gradlew | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "Gradle wrapper not found!"
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          chmod +x "$GRADLEW"
+          unzip -o zixu-callator.zip -d project
+          find project -name settings.gradle.kts
 
       - name: Build APK and AAB
-        working-directory: .
         run: |
-          cd "$PROJECT_DIR"
-          ./gradlew assembleDebug bundleRelease --stacktrace
+          cd project
+          gradle assembleDebug bundleRelease
 
-      - name: Collect build files
-        run: |
-          mkdir -p output
-          find "$PROJECT_DIR" -name '*.apk' -exec cp {} output/ZIXU-CALLATOR.apk \;
-          find "$PROJECT_DIR" -name '*.aab' -exec cp {} output/ZIXU-CALLATOR.aab \;
-          ls -lh output
-
-      - name: Upload APK and AAB
+      - name: Upload build files
         uses: actions/upload-artifact@v4
         with:
-          name: ZIXU-CALLATOR-BUILD
-          path: output/*
+          name: ZIXU-CALLATOR-APK-AAB
+          path: |
+            project/**/build/outputs/apk/**/*.apk
+            project/**/build/outputs/bundle/**/*.aab
           if-no-files-found: error
