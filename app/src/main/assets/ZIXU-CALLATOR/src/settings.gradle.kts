@@ -1,6 +1,3 @@
-rootProject.name = "ZIXU-CALLATOR"
-include(":app")
-
 pluginManagement {
     repositories {
         google {
@@ -22,3 +19,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
+
+rootProject.name = "ZIXU-CALLATOR"
+include(":app")

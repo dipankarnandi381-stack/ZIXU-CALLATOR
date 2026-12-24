@@ -1,0 +1,112 @@
+name: Build ZIXU CALLATOR APK & AAB
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            SDK_DIR="$HOME/Android/Sdk"
+            mkdir -p "$SDK_DIR/cmdline-tools"
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            FOUND="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "$FOUND" ]; then
+              SDKMANAGER="$FOUND"
+            fi
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Installing Android command-line tools..."
+            mkdir -p "$SDK_DIR/cmdline-tools"
+            TMP_ZIP="/tmp/cmdline-tools.zip"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
+            rm -rf "$SDK_DIR/cmdline-tools/latest" /tmp/cmdline-extract
+            mkdir -p /tmp/cmdline-extract
+            unzip -q "$TMP_ZIP" -d /tmp/cmdline-extract
+            mv /tmp/cmdline-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+            rm -rf "$TMP_ZIP" /tmp/cmdline-extract
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            chmod +x "$SDKMANAGER"
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Locate Android project directory
+        id: locate
+        shell: bash
+        run: |
+          if [ -f "settings.gradle.kts" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f "src/settings.gradle.kts" ]; then
+            echo "dir=src" >> "$GITHUB_OUTPUT"
+          elif [ -f "ZIXU-CALLATOR/src/settings.gradle.kts" ]; then
+            echo "dir=ZIXU-CALLATOR/src" >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not find settings.gradle.kts" >&2
+            exit 1
+          fi
+
+      - name: Build APK and AAB
+        shell: bash
+        working-directory: ${{ steps.locate.outputs.dir }}
+        env:
+          ZIXU_KEYSTORE_PATH: ${{ secrets.ZIXU_KEYSTORE_PATH }}
+          ZIXU_KEYSTORE_PASSWORD: ${{ secrets.ZIXU_KEYSTORE_PASSWORD }}
+          ZIXU_KEY_ALIAS: ${{ secrets.ZIXU_KEY_ALIAS }}
+          ZIXU_KEY_PASSWORD: ${{ secrets.ZIXU_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gradle testDebugUnitTest assembleDebug bundleRelease --no-daemon --stacktrace
+
+          cp app/build/outputs/apk/debug/app-debug.apk ZIXU-CALLATOR.apk
+
+          if [ -f "app/build/outputs/bundle/release/app-release.aab" ]; then
+            cp app/build/outputs/bundle/release/app-release.aab ZIXU-CALLATOR.aab
+          elif [ -f "app/build/outputs/bundle/release/app-release-unsigned.aab" ]; then
+            cp app/build/outputs/bundle/release/app-release-unsigned.aab ZIXU-CALLATOR.aab
+          else
+            echo "Release AAB not found!" >&2
+            ls -la app/build/outputs/bundle/release/ || true
+            exit 1
+          fi
+
+      - name: Upload build files
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZIXU-CALLATOR-builds
+          path: |
+            ${{ steps.locate.outputs.dir }}/ZIXU-CALLATOR.apk
+            ${{ steps.locate.outputs.dir }}/ZIXU-CALLATOR.aab
+          if-no-files-found: error
