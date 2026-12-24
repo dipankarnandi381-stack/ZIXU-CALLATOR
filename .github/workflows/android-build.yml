@@ -24,7 +24,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
+      - name: Validate Android entry point
+        run: |
+          test -f app/src/main/java/com/zixu/callator/MainActivity.kt
+          grep -q "class MainActivity : ComponentActivity()" app/src/main/java/com/zixu/callator/MainActivity.kt
+          if grep -R -n "AppCompatActivity\|package com.cta.app" app/src/main/java; then
+            echo "Legacy AppCompat source detected. Remove the old com/cta/app source file."
+            exit 1
+          fi
       - name: Build debug APK and release AAB
         run: gradle --no-daemon :app:assembleDebug :app:bundleRelease
       - name: Copy deliverables to requested src folder
