@@ -1,0 +1,6 @@
+{
+  "name": "ZIXU CALLATOR",
+  "description": "Flagship scientific calculator suite with AMOLED dark mode, unit/currency/date/BMI/percentage/base converters, and a complete Android Studio Kotlin + Jetpack Compose source project.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
