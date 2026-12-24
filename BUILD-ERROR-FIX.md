@@ -16,3 +16,8 @@ That file belongs to package `com.cta.app` and references `AppCompatActivity`, b
 The workflow now checks that the `ComponentActivity` entry point is present and that legacy AppCompat source is absent before building. It uses Gradle 8.11.1.
 
 This change addresses the AppCompat errors visible in the screenshot. It does not claim that a new APK/AAB has already compiled; inspect the next Cloud Build log for any further errors.
+
+
+## Android SDK license fix
+
+The Cloud Build workflow disables the setup action's interactive license prompt, then accepts all SDK licenses non-interactively with `yes | sdkmanager --licenses` before installing platform-tools, Android 35, and Build Tools 35.0.0. The Node.js deprecation annotations are warnings and are not the SDK license failure shown in the run log.
